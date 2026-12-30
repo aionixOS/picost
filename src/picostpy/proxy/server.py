@@ -18,6 +18,7 @@ from picostpy.proxy.forwarder import (
     filter_request_headers,
     parse_request_meta,
 )
+from picostpy.proxy.sse import SseAccumulator, estimate_tokens_from_text
 
 
 class ProxyServer:
@@ -129,6 +130,16 @@ class ProxyServer:
         fwd_headers = filter_request_headers(raw_headers)
         started = time.perf_counter()
 
+        if streaming:
+            return await self._handle_streaming(
+                request=request,
+                record=record,
+                upstream_url=upstream_url,
+                fwd_headers=fwd_headers,
+                body=body,
+                started=started,
+            )
+
         upstream_resp = await self._client.request(
             method=request.method,
             url=upstream_url,
@@ -158,3 +169,60 @@ class ProxyServer:
             status=upstream_resp.status_code,
             headers=resp_headers,
         )
+
+    async def _handle_streaming(
+        self,
+        request: web.Request,
+        record: CallRecord,
+        upstream_url: str,
+        fwd_headers: dict[str, str],
+        body: bytes,
+        started: float,
+    ) -> web.StreamResponse:
+        assert self._client is not None
+        record.status = RequestStatus.STREAMING
+        acc = SseAccumulator(provider=record.provider)
+        prompt_est = estimate_tokens_from_text(body.decode("utf-8", errors="ignore"))
+        first_chunk_seen = False
+
+        async with self._client.stream(
+            method=request.method,
+            url=upstream_url,
+            headers=fwd_headers,
+            content=body,
+        ) as upstream_resp:
+            resp_headers = {
+                k: v
+                for k, v in upstream_resp.headers.items()
+                if k.lower() not in HOP_BY_HOP_HEADERS
+            }
+            stream_resp = web.StreamResponse(
+                status=upstream_resp.status_code,
+                headers=resp_headers,
+            )
+            await stream_resp.prepare(request)
+            record.status_code = upstream_resp.status_code
+
+            async for chunk in upstream_resp.aiter_bytes():
+                if self.is_key_killed(record.api_key_label) or self.paused:
+                    record.status = RequestStatus.BLOCKED if self.is_key_killed(record.api_key_label) else RequestStatus.THROTTLED
+                    break
+                if not first_chunk_seen and chunk:
+                    first_chunk_seen = True
+                    record.ttft_ms = (time.perf_counter() - started) * 1000.0
+                acc.feed(chunk)
+                await stream_resp.write(chunk)
+
+            await stream_resp.write_eof()
+
+        record.usage = acc.finalize()
+        if record.usage.input_tokens == 0 and prompt_est > 0:
+            record.usage.input_tokens = prompt_est
+        if acc.model:
+            record.model = acc.model
+        record.latency_ms = (time.perf_counter() - started) * 1000.0
+        if record.latency_ms > 0 and record.usage.output_tokens > 0:
+            record.tokens_per_sec = record.usage.output_tokens / (record.latency_ms / 1000.0)
+        if record.status == RequestStatus.STREAMING:
+            record.status = RequestStatus.COMPLETED if record.status_code < 400 else RequestStatus.ERROR
+        return stream_resp
