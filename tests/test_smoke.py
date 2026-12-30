@@ -7,6 +7,7 @@ from picostpy.core.events import EventBus, WatchdogEvent
 from picostpy.core.models import CallRecord, Provider, RequestStatus, TokenUsage
 from picostpy.core.pricing import estimate_cost_usd, load_prices
 from picostpy.core.tracker import LiveTracker
+from picostpy.demo.simulator import DemoSimulator
 from picostpy.proxy.forwarder import detect_provider, extract_api_key_label, parse_request_meta
 from picostpy.proxy.server import ProxyServer
 from picostpy.proxy.sse import SseAccumulator
@@ -93,3 +94,13 @@ def test_proxy_kill_switch_and_pause() -> None:
     assert proxy.is_key_killed("sk-test") is True
     proxy.unkill_key("sk-test")
     assert proxy.is_key_killed("sk-test") is False
+
+
+async def test_demo_simulator_respects_kill_switch() -> None:
+    proxy = ProxyServer(config=AppConfig())
+    sim = DemoSimulator(proxy=proxy, interval_sec=0.2)
+    proxy.kill_key("*")
+    record = await sim.simulate_one()
+    assert record.status == RequestStatus.BLOCKED
+    assert proxy.tracker.blocked_calls == 1
+

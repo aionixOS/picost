@@ -10,6 +10,7 @@ from rich.console import Console
 
 from picostpy import __version__
 from picostpy.core.config import load_config
+from picostpy.demo.simulator import DemoSimulator
 from picostpy.proxy.server import ProxyServer
 from picostpy.tui.app import WatchdogApp
 
@@ -63,9 +64,34 @@ async def _run_with_tui(
         await proxy.stop()
 
 
+async def _run_demo_with_tui(proxy: ProxyServer, interval: float) -> None:
+    sim = DemoSimulator(proxy=proxy, interval_sec=interval)
+    sim_task = asyncio.create_task(sim.run())
+    try:
+        tui = WatchdogApp(proxy=proxy, config=proxy.config)
+        await tui.run_async()
+    finally:
+        sim.stop()
+        sim_task.cancel()
+        try:
+            await sim_task
+        except asyncio.CancelledError:
+            pass
+
+
 @app.command("version")
 def version_cmd() -> None:
     console.print(f"picostpy-cli {__version__}")
+
+
+@app.command("demo")
+def demo_cmd(
+    interval: float = typer.Option(0.9, "--interval", "-i"),
+) -> None:
+    config = load_config()
+    proxy = ProxyServer(config=config)
+    asyncio.run(_run_demo_with_tui(proxy, interval=interval))
+    _print_summary(proxy)
 
 
 @app.command("proxy")
