@@ -8,7 +8,10 @@ import httpx
 from aiohttp import web
 
 from picostpy.core.config import AppConfig
+from picostpy.core.events import EventBus, WatchdogEvent
 from picostpy.core.models import CallRecord, RequestStatus
+from picostpy.core.pricing import load_prices
+from picostpy.core.tracker import LiveTracker
 from picostpy.proxy.forwarder import (
     HOP_BY_HOP_HEADERS,
     build_upstream_url,
@@ -22,10 +25,17 @@ from picostpy.proxy.sse import SseAccumulator, estimate_tokens_from_text
 
 
 class ProxyServer:
-    def __init__(self, config: AppConfig) -> None:
+    def __init__(
+        self,
+        config: AppConfig,
+        bus: EventBus | None = None,
+        tracker: LiveTracker | None = None,
+    ) -> None:
         self.config = config
         self.host = config.proxy.host
         self.port = config.proxy.port
+        self.bus = bus or EventBus()
+        self.tracker = tracker or LiveTracker(load_prices(config.custom_prices))
         self.paused = False
         self.killed_keys: set[str] = set()
         self.app = web.Application(client_max_size=64 * 1024 * 1024)
@@ -41,16 +51,23 @@ class ProxyServer:
 
     def toggle_pause(self) -> bool:
         self.paused = not self.paused
+        self.bus.emit(WatchdogEvent(kind="state", payload={"paused": self.paused}))
         return self.paused
 
     def kill_key(self, label: str) -> None:
         self.killed_keys.add(label)
+        self.bus.emit(WatchdogEvent(kind="kill", payload={"key": label, "action": "kill"}))
 
     def unkill_key(self, label: str) -> None:
         self.killed_keys.discard(label)
+        self.bus.emit(WatchdogEvent(kind="kill", payload={"key": label, "action": "unkill"}))
 
     def is_key_killed(self, label: str) -> bool:
         return "*" in self.killed_keys or label in self.killed_keys
+
+    def _publish(self, record: CallRecord) -> None:
+        self.tracker.upsert_call(record)
+        self.bus.emit(WatchdogEvent(kind="call", record=record))
 
     async def start(self) -> None:
         self._client = httpx.AsyncClient(
@@ -86,6 +103,8 @@ class ProxyServer:
                 "status": "ok",
                 "paused": self.paused,
                 "killed_keys": sorted(self.killed_keys),
+                "total_cost_usd": round(self.tracker.total_cost_usd, 6),
+                "total_calls": self.tracker.total_calls,
             }
         )
 
@@ -107,6 +126,7 @@ class ProxyServer:
         if self.paused:
             record.status = RequestStatus.THROTTLED
             record.status_code = 503
+            self._publish(record)
             return web.json_response(
                 {"error": {"message": "proxy paused by picostpy"}},
                 status=503,
@@ -115,11 +135,13 @@ class ProxyServer:
         if self.is_key_killed(key_label):
             record.status = RequestStatus.BLOCKED
             record.status_code = 429
+            self._publish(record)
             return web.json_response(
                 {"error": {"message": f"key {key_label} blocked by picostpy kill switch"}},
                 status=429,
             )
 
+        self._publish(record)
         assert self._client is not None
         upstream_url = build_upstream_url(
             self.config.proxy,
@@ -130,22 +152,34 @@ class ProxyServer:
         fwd_headers = filter_request_headers(raw_headers)
         started = time.perf_counter()
 
-        if streaming:
-            return await self._handle_streaming(
-                request=request,
-                record=record,
-                upstream_url=upstream_url,
-                fwd_headers=fwd_headers,
-                body=body,
-                started=started,
+        try:
+            if streaming:
+                return await self._handle_streaming(
+                    request=request,
+                    record=record,
+                    upstream_url=upstream_url,
+                    fwd_headers=fwd_headers,
+                    body=body,
+                    started=started,
+                )
+
+            upstream_resp = await self._client.request(
+                method=request.method,
+                url=upstream_url,
+                headers=fwd_headers,
+                content=body,
+            )
+        except httpx.HTTPError as exc:
+            record.status = RequestStatus.ERROR
+            record.status_code = 502
+            record.error_message = str(exc)
+            record.latency_ms = (time.perf_counter() - started) * 1000.0
+            self._publish(record)
+            return web.json_response(
+                {"error": {"message": f"upstream error: {exc}"}},
+                status=502,
             )
 
-        upstream_resp = await self._client.request(
-            method=request.method,
-            url=upstream_url,
-            headers=fwd_headers,
-            content=body,
-        )
         elapsed_ms = (time.perf_counter() - started) * 1000.0
         resp_body = upstream_resp.content
         record.status_code = upstream_resp.status_code
@@ -158,6 +192,12 @@ class ProxyServer:
                 record.usage = extract_usage_from_json(payload, provider)
         except json.JSONDecodeError:
             pass
+
+        if record.usage.output_tokens > 0:
+            self.tracker.record_tokens_delta(record.usage.output_tokens)
+            if elapsed_ms > 0:
+                record.tokens_per_sec = record.usage.output_tokens / (elapsed_ms / 1000.0)
+        self._publish(record)
 
         resp_headers = {
             k: v
@@ -181,6 +221,7 @@ class ProxyServer:
     ) -> web.StreamResponse:
         assert self._client is not None
         record.status = RequestStatus.STREAMING
+        self._publish(record)
         acc = SseAccumulator(provider=record.provider)
         prompt_est = estimate_tokens_from_text(body.decode("utf-8", errors="ignore"))
         first_chunk_seen = False
@@ -210,7 +251,10 @@ class ProxyServer:
                 if not first_chunk_seen and chunk:
                     first_chunk_seen = True
                     record.ttft_ms = (time.perf_counter() - started) * 1000.0
-                acc.feed(chunk)
+                added_chars = acc.feed(chunk)
+                if added_chars > 0:
+                    est_delta = max(1, added_chars // 4)
+                    self.tracker.record_tokens_delta(est_delta)
                 await stream_resp.write(chunk)
 
             await stream_resp.write_eof()
@@ -225,4 +269,5 @@ class ProxyServer:
             record.tokens_per_sec = record.usage.output_tokens / (record.latency_ms / 1000.0)
         if record.status == RequestStatus.STREAMING:
             record.status = RequestStatus.COMPLETED if record.status_code < 400 else RequestStatus.ERROR
+        self._publish(record)
         return stream_resp
