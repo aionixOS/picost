@@ -1,35 +1,35 @@
-[build-system]requires = ["hatchling>=1.25.0"]
+[build-system]
+requires = ["hatchling>=1.25.0"]
 build-backend = "hatchling.build"
-[project]name = "picostpy-cli"
-version = "0.1.0"description = "Live AI token and spend watchdog TUI and local proxy"
-requires-python = ">=3.11"license = { text = "MIT" }
-dependencies = [    "textual>=1.0.0",
-    "httpx>=0.27.0",    "aiohttp>=3.10.0",
-    "rich>=13.9.0",    "typer>=0.12.0",
-    "pydantic>=2.9.0",]
+
+[project]
+name = "picostpy-cli"
+version = "0.1.0"
+description = "Live AI token and spend watchdog TUI and local proxy"
+requires-python = ">=3.11"
+license = { text = "MIT" }
+dependencies = [
+    "textual>=1.0.0",
+    "httpx>=0.27.0",
+    "aiohttp>=3.10.0",
+    "rich>=13.9.0",
+    "typer>=0.12.0",
+    "pydantic>=2.9.0",
+]
+
 [project.optional-dependencies]
-dev = [    "pytest>=8.3.0",
-    "pytest-asyncio>=0.24.0",]
+dev = [
+    "pytest>=8.3.0",
+    "pytest-asyncio>=0.24.0",
+]
+
 [project.scripts]
-picostpy = "picostpy.cli:app"picost = "picostpy.cli:app"
+picostpy = "picostpy.cli:app"
+picost = "picostpy.cli:app"
+
 [tool.hatch.build.targets.wheel]
 packages = ["src/picostpy"]
-[tool.pytest.ini_options]asyncio_mode = "auto"
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
 testpaths = ["tests"]
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-

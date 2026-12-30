@@ -1,32 +1,48 @@
 # picostpy-cli
 
 Live AI Token & Spend Watchdog for your terminal. Think of it as `htop` for LLM API keys and local models.
+
 Zero code changes required: wrap your command with `picostpy run` (or `picost run`) to intercept OpenAI, Anthropic, Gemini, and local Ollama API calls through a lightweight local proxy with a live Textual dashboard.
 
 ## Install / Run
 
 Run without building using `uvx` or `pipx`:
 
-````bashuvx picostpy-cli proxy
-pipx run picostpy-cli proxy```
+```bash
+uvx picostpy-cli proxy
+pipx run picostpy-cli proxy
+```
+
 Or install from PyPI:
+
 ```bash
-pip install picostpy-cli```
+pip install picostpy-cli
+```
+
 ## Usage
+
 Wrap any command (automatically sets `OPENAI_API_BASE`, `OPENAI_BASE_URL`, `ANTHROPIC_BASE_URL`, `GOOGLE_GEMINI_BASE_URL`, and `GEMINI_API_BASE`):
+
 ```bash
-picostpy run python my_agent.py```
+picostpy run python my_agent.py
+```
+
 Run as a standalone local proxy:
+
 ```bash
-picostpy proxy --port 8787picostpy proxy --port 8787 --no-tui
-````
+picostpy proxy --port 8787
+picostpy proxy --port 8787 --no-tui
+```
 
 ## Hotkeys
 
-- `Ctrl+K` — Kill/restore the selected API key (or all keys if the table is empty)- `p` — Pause/resume forwarding
-- `c` — Clear live call table and counters- `q` — Quit dashboard
+- `Ctrl+K` — Kill/restore the selected API key (or all keys if the table is empty)
+- `p` — Pause/resume forwarding
+- `c` — Clear live call table and counters
+- `q` — Quit dashboard
 
 ## Roadmap
 
 Phase 1 (current): Local proxy, OpenAI/Anthropic/Gemini/Ollama forwarding, SSE streaming token parsing, live cost & tok/s sparkline, Textual TUI, `Ctrl+K` kill switch, and `run` / `proxy` CLI commands.
+
 Phase 2: Auto loop detection, budget circuit breakers, live model downgrade/fallback routing, prompt cache & bloat analytics, what-if cost comparator, SQLite session vault/replay/diff, desktop/webhook alerts, and built-in `demo` simulator.
