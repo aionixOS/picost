@@ -1,0 +1,90 @@
+{
+  "gpt-4o": {
+    "provider": "openai",
+    "input_per_1m": 2.5,
+    "output_per_1m": 10.0,
+    "cached_input_per_1m": 1.25,
+    "context_window": 128000
+  },
+  "gpt-4o-mini": {
+    "provider": "openai",
+    "input_per_1m": 0.15,
+    "output_per_1m": 0.6,
+    "cached_input_per_1m": 0.075,
+    "context_window": 128000
+  },
+  "gpt-4.1": {
+    "provider": "openai",
+    "input_per_1m": 2.0,
+    "output_per_1m": 8.0,
+    "cached_input_per_1m": 0.5,
+    "context_window": 1047576
+  },
+  "gpt-4.1-mini": {
+    "provider": "openai",
+    "input_per_1m": 0.4,
+    "output_per_1m": 1.6,
+    "cached_input_per_1m": 0.1,
+    "context_window": 1047576
+  },
+  "o3-mini": {
+    "provider": "openai",
+    "input_per_1m": 1.1,
+    "output_per_1m": 4.4,
+    "cached_input_per_1m": 0.55,
+    "context_window": 200000
+  },
+  "claude-sonnet-4-20250514": {
+    "provider": "anthropic",
+    "input_per_1m": 3.0,
+    "output_per_1m": 15.0,
+    "cached_input_per_1m": 0.3,
+    "cache_write_per_1m": 3.75,
+    "context_window": 200000
+  },
+  "claude-opus-4-20250514": {
+    "provider": "anthropic",
+    "input_per_1m": 15.0,
+    "output_per_1m": 75.0,
+    "cached_input_per_1m": 1.5,
+    "cache_write_per_1m": 18.75,
+    "context_window": 200000
+  },
+  "claude-3-5-sonnet-20241022": {
+    "provider": "anthropic",
+    "input_per_1m": 3.0,
+    "output_per_1m": 15.0,
+    "cached_input_per_1m": 0.3,
+    "cache_write_per_1m": 3.75,
+    "context_window": 200000
+  },
+  "claude-3-5-haiku-20241022": {
+    "provider": "anthropic",
+    "input_per_1m": 0.8,
+    "output_per_1m": 4.0,
+    "cached_input_per_1m": 0.08,
+    "cache_write_per_1m": 1.0,
+    "context_window": 200000
+  },
+  "gemini-2.5-pro": {
+    "provider": "gemini",
+    "input_per_1m": 1.25,
+    "output_per_1m": 10.0,
+    "cached_input_per_1m": 0.3125,
+    "context_window": 1048576
+  },
+  "gemini-2.5-flash": {
+    "provider": "gemini",
+    "input_per_1m": 0.15,
+    "output_per_1m": 0.6,
+    "cached_input_per_1m": 0.0375,
+    "context_window": 1048576
+  },
+  "llama3.2": {
+    "provider": "ollama",
+    "input_per_1m": 0.0,
+    "output_per_1m": 0.0,
+    "context_window": 128000,
+    "is_local": true
+  }
+}
