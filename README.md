@@ -1,48 +1,96 @@
 # picostpy-cli
 
-Live AI Token & Spend Watchdog for your terminal. Think of it as `htop` for LLM API keys and local models.
+Hi, I'm Aionix, and this is my project — **picostpy-cli**, a live AI token and spend watchdog that runs right in your terminal.
 
-Zero code changes required: wrap your command with `picostpy run` (or `picost run`) to intercept OpenAI, Anthropic, Gemini, and local Ollama API calls through a lightweight local proxy with a live Textual dashboard.
+I built this because it's way too easy to burn money on LLM API calls without noticing, especially when an agent gets stuck in a loop or a prompt quietly gets way bigger than expected. Usually you only find out when the bill shows up. So I wanted something like `htop`, but for your AI API keys — wrap your command, watch every request live, and hit `Ctrl+K` if something goes rogue.
 
-## Install / Run
+No changes to your existing code are needed. It runs a small local proxy and points standard env vars (`OPENAI_API_BASE`, `OPENAI_BASE_URL`, `ANTHROPIC_BASE_URL`, `GOOGLE_GEMINI_BASE_URL`, `GEMINI_API_BASE`) at it so requests flow straight through the dashboard.
 
-Run without building using `uvx` or `pipx`:
+## Install or run without building
+
+Try it with `uvx` or `pipx`:
 
 ```bash
 uvx picostpy-cli proxy
 pipx run picostpy-cli proxy
 ```
 
-Or install from PyPI:
+Or install it from PyPI:
 
 ```bash
 pip install picostpy-cli
 ```
 
-## Usage
+It installs both `picostpy` and the shorter `picost` command.
 
-Wrap any command (automatically sets `OPENAI_API_BASE`, `OPENAI_BASE_URL`, `ANTHROPIC_BASE_URL`, `GOOGLE_GEMINI_BASE_URL`, and `GEMINI_API_BASE`):
+## How to use it
+
+Wrap any script or agent command:
 
 ```bash
 picostpy run python my_agent.py
 ```
 
-Run as a standalone local proxy:
+Or run the proxy by itself:
 
 ```bash
 picostpy proxy --port 8787
 picostpy proxy --port 8787 --no-tui
 ```
 
-## Hotkeys
+Check the installed version:
 
-- `Ctrl+K` — Kill/restore the selected API key (or all keys if the table is empty)
-- `p` — Pause/resume forwarding
-- `c` — Clear live call table and counters
-- `q` — Quit dashboard
+```bash
+picostpy version
+```
 
-## Roadmap
+### Hotkeys inside the dashboard
 
-Phase 1 (current): Local proxy, OpenAI/Anthropic/Gemini/Ollama forwarding, SSE streaming token parsing, live cost & tok/s sparkline, Textual TUI, `Ctrl+K` kill switch, and `run` / `proxy` CLI commands.
+- `Ctrl+K` — Kill or restore the selected API key (blocks all keys if the table is empty)
+- `p` — Pause or resume forwarding
+- `c` — Clear the call table and counters
+- `q` — Quit
 
-Phase 2: Auto loop detection, budget circuit breakers, live model downgrade/fallback routing, prompt cache & bloat analytics, what-if cost comparator, SQLite session vault/replay/diff, desktop/webhook alerts, and built-in `demo` simulator.
+## Tech used
+
+- **Python 3.11+**
+- **Textual** — terminal UI, live sparkline, and calls table
+- **aiohttp** — lightweight local proxy server
+- **httpx** — async forwarding and streaming passthrough
+- **Typer** and **Rich** — CLI commands and exit summary
+- **Pydantic** — data validation
+- **Hatchling** and **uv** — packaging and publishing to PyPI
+- **pytest** / **pytest-asyncio** — smoke tests
+
+## Project structure
+
+```text
+picost/
+├── pyproject.toml
+├── README.md
+├── src/
+│   └── picostpy/
+│       ├── __init__.py
+│       ├── __main__.py
+│       ├── cli.py
+│       ├── core/
+│       │   ├── config.py
+│       │   ├── events.py
+│       │   ├── models.py
+│       │   ├── pricing.py
+│       │   └── tracker.py
+│       ├── data/
+│       │   └── prices.json
+│       ├── proxy/
+│       │   ├── forwarder.py
+│       │   ├── server.py
+│       │   └── sse.py
+│       └── tui/
+│           ├── app.py
+│           ├── theme.tcss
+│           └── widgets.py
+└── tests/
+    └── test_smoke.py
+```
+
+If you run into a bug or want to mess around with it, feel free to open an issue or send a PR.
